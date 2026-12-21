@@ -3338,6 +3338,7 @@
 				<text>{@decrypt_data_btn=Decrypt Data}</text>
 				<action function="set">tw_crypto_user_id=0</action>
 				<action function="set">tw_crypto_password=</action>
+				<action function="set">tw_crypto_display=</action>
 				<action function="set">tw_password_fail=0</action>
 				<action function="set">tw_crypto_pwtype=%tw_crypto_pwtype_0%</action>
 				<action function="page">decrypt</action>
@@ -6372,6 +6373,8 @@
 				</conditions>
 				<actions>
 					<action function="set">tw_password_fail=1</action>
+					<action function="set">tw_crypto_password=</action>
+					<action function="set">tw_crypto_display=</action>
 					<action function="page">decrypt</action>
 				</actions>
 			</action>
@@ -6414,6 +6417,9 @@
 					<condition var1="tw_operation_state" var2="1"/>
 				</conditions>
 				<actions>
+					<action function="set">tw_crypto_password=</action>
+					<action function="set">tw_crypto_display=</action>
+					<action function="set">tw_password_fail=0</action>
 					<action function="set">tw_page_done=1</action>
 					<action function="page">main</action>
 				</actions>

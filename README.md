@@ -23,7 +23,8 @@ Both `.img` files are built from the exact latest hardware-verified build (`5.15
   - Native `1080x2307` 20:9 layout + `51x51` `su`/`fastbootd_tool`/`mount_tool` icons eliminating `(0,0)` text overlap & blank Tools cards + `PR (@Thetradergod)` maintainer credits in Splash, Header & About.
 - **Automated Zero-Bug CI Baker & Dual Output (`scripts/finalize_ci_vendor_boot.py` + `.github/workflows/build_pbrp.yml`):**
   - Automatically overlays 20:9 `pbrp_theme/`, deletes 0-byte `twres/pbrp_theme`, adds `/system/bin/mkfs.f2fs -> /system/bin/make_f2fs`, enforces all `textplacementmain="3"` icons `<= 51px`, asserts `flashlight.ko`/`zircon_lm3644.ko`/`haptic.ko`, `Change_System_Root` SAR fix, `thermal_zone47`, `0` missing SELinux types, and emits ONLY the clean **Enforcing + Permissive** pair + `sha256sums.txt`.
-- **Universal FBEv2 Decrypt, Haptics & `fastbootd` (`overrideprops.sh`, `manifest.xml`, `init.recovery.usb.rc`):**
+- **Universal FBEv2 Decrypt, Retry/Cancel State, Haptics & `fastbootd` (`patch_pbrp_source.py`, `pbrp_theme/portrait.xml`, `overrideprops.sh`, `manifest.xml`):**
+  - Preserves metadata-decrypted `/dev/block/dm-*` mapping in `Find_Actual_Block_Device()`, stops `check_encrypt_status()` from unmounting `/data` after `Cancel`, populates `tw_settings_path` for `/data/media/PBRP/.pbrps`, clears `tw_crypto_password` / `tw_crypto_display` on decrypt failure or cancel, fails fast on Gatekeeper rejection, and adds `spblob v4` support (`A14-A16`).
   - `keystore2` VINTF `hidl.manager@1.2`, dynamic `lptools` prop sync, `awinic_haptic` `custom_wave` `0640`, `vibratorfeature` HAL in recovery & `fastbootd`, and `0x4EE0`/`0xD001` USB gadget transitions.
 
 ## Flashing (Bootloader Mode)
