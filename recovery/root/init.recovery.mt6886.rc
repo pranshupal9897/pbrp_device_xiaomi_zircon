@@ -1,0 +1,198 @@
+import /miteelog.rc
+import /tee-supplicant.rc
+
+on init
+    setprop sys.usb.configfs 1
+    setprop sys.usb.controller "11201000.usb0"
+    setprop sys.usb.ffs.aio_compat 1
+    export LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/hw
+    symlink /system/bin/make_f2fs /system/bin/mkfs.f2fs
+
+on fs
+    install_keyring
+
+# Early vold for FBE metadata encryption
+on early-fs
+    start vold
+
+on late-fs
+    mount_all /first_stage_ramdisk/fstab.mt6886 --late
+
+on post-fs
+    start boot-hal-1-2
+    symlink /dev/block/platform/bootdevice /dev/block/bootdevice
+    exec u:r:update_engine:s0 root root -- /system/bin/mtk_plpath_utils
+    exec u:r:recovery:s0 root root -- /system/bin/overrideprops.sh
+
+on property:persist.vendor.mtk.pl_lnk=1
+    symlink /dev/block/mapper/pl_a /dev/block/by-name/preloader_raw_a
+    symlink /dev/block/mapper/pl_b /dev/block/by-name/preloader_raw_b
+    symlink /dev/block/mapper/pl_a /dev/block/platform/bootdevice/by-name/preloader_raw_a
+    symlink /dev/block/mapper/pl_b /dev/block/platform/bootdevice/by-name/preloader_raw_b
+    symlink /dev/block/by-name/lk1 /dev/block/by-name/bootloader1
+    symlink /dev/block/by-name/lk2 /dev/block/by-name/bootloader2
+
+# Fix ro.vendor.mtk_ufs_support remove issue in recovery mode
+on property:vendor.mtk.boot0_linka=1
+    symlink /dev/block/sda /dev/block/mmcblk0boot0
+
+on property:vendor.mtk.boot0_linkb=1
+    symlink /dev/block/sdb /dev/block/mmcblk0boot0
+
+on property:vendor.mtk.boot0_linkc=1
+    symlink /dev/block/sdc /dev/block/mmcblk0boot0
+
+on property:vendor.mtk.boot1_linka=1
+    symlink /dev/block/sda /dev/block/mmcblk0boot1
+
+on property:vendor.mtk.boot1_linkb=1
+    symlink /dev/block/sdb /dev/block/mmcblk0boot1
+
+on property:vendor.mtk.boot1_linkc=1
+    symlink /dev/block/sdc /dev/block/mmcblk0boot1
+
+on post-fs-data
+    chmod 0664 /sys/class/leds/zircon_torch0/brightness
+    chmod 0664 /sys/class/leds/zircon_torch1/brightness
+    chown system system /sys/class/leds/zircon_torch0/brightness
+    chown system system /sys/class/leds/zircon_torch1/brightness
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/0-005a/f0_save
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/0-005a/osc_save
+    chown root root /sys/bus/i2c/drivers/awinic_haptic/0-005a/custom_wave
+    chmod 0640 /sys/bus/i2c/drivers/awinic_haptic/0-005a/custom_wave
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/1-005a/f0_save
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/1-005a/osc_save
+    chown root root /sys/bus/i2c/drivers/awinic_haptic/1-005a/custom_wave
+    chmod 0640 /sys/bus/i2c/drivers/awinic_haptic/1-005a/custom_wave
+
+service mtk.plpath.utils.link /system/bin/mtk_plpath_utils
+    class main
+    user root
+    group root system
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0
+
+service vibratorfeature-hal-service /vendor/bin/hw/vendor.xiaomi.hardware.vibratorfeature.service
+    user system
+    group system input
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
+    setenv LD_PRELOAD /system/lib64/libc++_a15.so
+    disabled
+    seclabel u:r:recovery:s0
+
+service vendor.health-default /vendor/bin/hw/android.hardware.health-service.example_recovery
+    class hal
+    user system
+    group system
+    capabilities WAKE_ALARM BLOCK_SUSPEND
+    file /dev/kmsg w
+    seclabel u:r:recovery:s0
+
+service vendor.gatekeeper-1-0 /vendor/bin/hw/android.hardware.gatekeeper@1.0-service
+    interface android.hardware.gatekeeper@1.0::IGatekeeper default
+    user root
+    group root
+    disabled
+    seclabel u:r:recovery:s0
+
+service set_permissive /system/bin/set_permissive.sh
+    user root
+    group root
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0
+
+service overrideprops /system/bin/overrideprops.sh
+    user root
+    group root
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0
+
+service vendor.keymint-mitee /vendor/bin/hw/android.hardware.security.keymint@2.0-service.mitee
+    class early_hal
+    user root
+    group root drmrpc
+    disabled
+    seclabel u:r:recovery:s0
+
+on property:crypto.ready=1 && property:hwservicemanager.ready=true
+    start vendor.keymint-mitee
+    start vendor.gatekeeper-1-0
+
+on property:hwservicemanager.ready=true
+    start health-hal-2-1
+
+on property:ro.crypto.state=unsupported
+    stop miteelog
+    stop tee-supplicant
+    stop vendor.keymint-mitee
+    stop vendor.gatekeeper-1-0
+
+on property:ro.crypto.state=unencrypted
+    stop miteelog
+    stop tee-supplicant
+    stop vendor.keymint-mitee
+    stop vendor.gatekeeper-1-0
+
+on property:twrp.decrypt.done=true
+    stop miteelog
+    stop tee-supplicant
+    stop vendor.keymint-mitee
+    stop vendor.gatekeeper-1-0
+
+on property:crypto.ready=0
+    stop miteelog
+    stop tee-supplicant
+    stop vendor.keymint-mitee
+    stop vendor.gatekeeper-1-0
+
+on property:twrp.modules.loaded=true
+    chmod 0664 /sys/class/leds/zircon_torch0/brightness
+    chmod 0664 /sys/class/leds/zircon_torch1/brightness
+    chown system system /sys/class/leds/zircon_torch0/brightness
+    chown system system /sys/class/leds/zircon_torch1/brightness
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/0-005a/f0_save
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/0-005a/osc_save
+    chown root root /sys/bus/i2c/drivers/awinic_haptic/0-005a/custom_wave
+    chmod 0640 /sys/bus/i2c/drivers/awinic_haptic/0-005a/custom_wave
+    chmod 0664 /sys/bus/i2c/drivers/awinic_haptic/0-005a/activate
+    chmod 0664 /sys/bus/i2c/drivers/awinic_haptic/0-005a/duration
+    chmod 0664 /sys/bus/i2c/drivers/awinic_haptic/0-005a/index
+    chmod 0664 /sys/bus/i2c/drivers/awinic_haptic/0-005a/state
+    chmod 0664 /sys/bus/i2c/drivers/awinic_haptic/0-005a/gain
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/0-005a/activate
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/0-005a/duration
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/0-005a/index
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/0-005a/state
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/0-005a/gain
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/1-005a/f0_save
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/1-005a/osc_save
+    chown root root /sys/bus/i2c/drivers/awinic_haptic/1-005a/custom_wave
+    chmod 0640 /sys/bus/i2c/drivers/awinic_haptic/1-005a/custom_wave
+    chmod 0664 /sys/bus/i2c/drivers/awinic_haptic/1-005a/activate
+    chmod 0664 /sys/bus/i2c/drivers/awinic_haptic/1-005a/duration
+    chmod 0664 /sys/bus/i2c/drivers/awinic_haptic/1-005a/index
+    chmod 0664 /sys/bus/i2c/drivers/awinic_haptic/1-005a/state
+    chmod 0664 /sys/bus/i2c/drivers/awinic_haptic/1-005a/gain
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/1-005a/activate
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/1-005a/duration
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/1-005a/index
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/1-005a/state
+    chown system system /sys/bus/i2c/drivers/awinic_haptic/1-005a/gain
+
+on property:orangefox.postinit.status=1
+    start vibratorfeature-hal-service
+
+on property:ro.orangefox.fastbootd=1
+    start vibratorfeature-hal-service
+
+on property:ro.twrp.fastbootd=1
+    start vibratorfeature-hal-service
+
+on property:zircon.postinit.vibrator=1
+    start vibratorfeature-hal-service
+
+on boot
+    start vendor.health-default

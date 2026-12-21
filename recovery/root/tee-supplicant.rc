@@ -1,0 +1,34 @@
+# For MTK DRM / MITEE integration:
+service tee-supplicant /vendor/bin/tee-supplicant
+    user system
+    group system
+    capabilities SYS_RAWIO
+    disabled
+    seclabel u:r:recovery:s0
+
+on post-fs
+    write /proc/bootprof "init tee-supplicant"
+    mkdir /persist 0775 system system
+    mkdir /mnt/vendor 0775 system system
+    wait /dev/block/by-name/persist 5
+    mount ext4 /dev/block/by-name/persist /persist rw noatime nosuid nodev barrier=1
+    symlink /persist /mnt/vendor/persist
+    chmod 0660 /dev/tee0
+    chmod 0660 /dev/teepriv0
+    chown system system /dev/tee0
+    chown system system /dev/teepriv0
+    chmod 0660 /dev/rpmb0
+    chmod 0660 /dev/mmcblk0rpmb
+    chmod 0660 /dev/0:0:0:49476
+    chmod 0660 /dev/ufs-bsg0
+    chmod 0666 /dev/kmsg
+    chown system system /dev/rpmb0
+    chown system system /dev/mmcblk0rpmb
+    chown system system /dev/0:0:0:49476
+    chown system system /dev/ufs-bsg0
+    mkdir /mnt/vendor/persist/data 0755 system system
+    mkdir /mnt/vendor/persist/fdsd 0755 system system
+    enable vendor.keymint-mitee
+    start tee-supplicant
+    setprop vendor.teefs_state ready
+    setprop ro.hardware.gatekeeper mitee

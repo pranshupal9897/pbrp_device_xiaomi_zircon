@@ -1,0 +1,7 @@
+# miteelog is kept disabled in recovery because /vendor/bin/miteelog holds an open
+# handle on /data/vendor/mitee/mitee.log, blocking umount /data and Format Data (make_f2fs EBUSY).
+service miteelog /vendor/bin/miteelog
+    user root
+    group root
+    disabled
+    seclabel u:r:recovery:s0

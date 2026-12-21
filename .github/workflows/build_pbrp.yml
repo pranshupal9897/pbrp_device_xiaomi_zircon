@@ -1,0 +1,145 @@
+name: Build PitchBlack Recovery (zircon)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pb_branch:
+        description: "PBRP manifest_pb branch"
+        required: false
+        default: "android-12.1"
+        type: string
+      pb_official:
+        description: "Set true only for official maintainer release"
+        required: false
+        default: "false"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-pbrp:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Free Runner Disk Space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: false
+
+      - name: Setup 12 GB Swap Space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 12
+
+      - name: Check Disk & RAM
+        run: |
+          df -h
+          free -h
+
+      - name: Checkout zircon Device Tree
+        uses: actions/checkout@v4
+        with:
+          path: device_tree
+
+      - name: Install Android Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y aria2 bc bison build-essential ccache curl flex \
+            g++-multilib gcc-multilib git git-lfs gnupg gperf lib32ncurses5-dev \
+            lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libncurses5 \
+            libncurses5-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync \
+            schedtool squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3
+          sudo mkdir -p /usr/local/bin
+          sudo curl -fsSL -o /usr/local/bin/repo https://storage.googleapis.com/git-repo-downloads/repo
+          sudo chmod a+x /usr/local/bin/repo
+          git config --global user.name "Thetradergod-BuildBot"
+          git config --global user.email "bot@thetradergod.local"
+
+      - name: Sync PitchBlack Recovery Sources
+        run: |
+          mkdir -p "$HOME/pbrp"
+          cd "$HOME/pbrp"
+          repo init -u https://github.com/PitchBlackRecoveryProject/manifest_pb.git -b "${{ inputs.pb_branch }}" --depth=1
+          repo sync -c --force-sync --no-clone-bundle --no-tags -j$(nproc --all)
+          rm -rf development/apps development/samples packages/apps
+          curl -fsSL https://raw.githubusercontent.com/PitchBlackRecoveryProject/vendor_utils/pb/pb_devices.json -o /tmp/pb_devices.json || echo "{}" > /tmp/pb_devices.json
+          df -h
+
+      - name: Install Device Tree into PBRP Source
+        run: |
+          mkdir -p "$HOME/pbrp/device/xiaomi"
+          rm -rf "$HOME/pbrp/device/xiaomi/zircon"
+          cp -a "$GITHUB_WORKSPACE/device_tree" "$HOME/pbrp/device/xiaomi/zircon"
+          rm -rf "$HOME/pbrp/device/xiaomi/zircon/.git" "$HOME/pbrp/device/xiaomi/zircon/.github"
+          chmod +x "$HOME/pbrp/device/xiaomi/zircon/vendorsetup.sh" \
+            "$HOME/pbrp/device/xiaomi/zircon/recovery/root/system/bin/"*.sh
+          ls -la "$HOME/pbrp/device/xiaomi/zircon"
+
+      - name: Compile PitchBlack vendor_boot.img
+        shell: bash
+        run: |
+          cd "$HOME/pbrp"
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export LC_ALL="C"
+          export PB_OFFICIAL="${{ inputs.pb_official }}"
+          export MAINTAINER="PR (@Thetradergod)"
+          set +e
+          source build/envsetup.sh
+          lunch pb_zircon-eng
+          mka vendorbootimage 2>&1 | tee "$GITHUB_WORKSPACE/compile_output.log"
+          BUILD_RC=${PIPESTATUS[0]}
+          set -e
+          OUT_DIR="$HOME/pbrp/out/target/product/zircon"
+          ls -la "$OUT_DIR" || true
+          echo "BUILD_RC=$BUILD_RC"
+          if [ "$BUILD_RC" -ne 0 ] || [ ! -f "$OUT_DIR/vendor_boot.img" ]; then
+            echo "ERROR: PitchBlack vendor_boot.img failed to compile (rc=$BUILD_RC)"
+            exit 1
+          fi
+          DATE_STR=$(date -u +%Y%m%d)
+          OUT_NAME="PitchBlack-Unofficial-zircon-${DATE_STR}-vendor_boot.img"
+          cp "$OUT_DIR/vendor_boot.img" "$GITHUB_WORKSPACE/${OUT_NAME}"
+          ln -sf "${OUT_NAME}" "$GITHUB_WORKSPACE/PitchBlack-Unofficial-zircon-vendor_boot.img"
+          echo "PBRP_OUT_NAME=${OUT_NAME}" >> "$GITHUB_ENV"
+
+      - name: Verify vendor_boot.img Header & Partition Limit
+        run: |
+          IMG_PATH="${GITHUB_WORKSPACE}/${PBRP_OUT_NAME}"
+          SIZE=$(stat -c %s "$IMG_PATH")
+          echo "Built $PBRP_OUT_NAME: $SIZE bytes"
+          if [ "$SIZE" -gt 67108864 ]; then
+            echo "ERROR: Exceeds zircon 64 MiB vendor_boot partition ($SIZE > 67108864)"
+            exit 1
+          fi
+          MAGIC=$(head -c 8 "$IMG_PATH")
+          if [ "$MAGIC" != "VNDRBOOT" ]; then
+            echo "ERROR: Missing VNDRBOOT magic header ($MAGIC)"
+            exit 1
+          fi
+          sha256sum "$IMG_PATH" | tee "$GITHUB_WORKSPACE/sha256sums.txt"
+
+      - name: Upload PitchBlack Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PitchBlack-${{ inputs.pb_branch }}-zircon-vendor_boot
+          path: |
+            ${{ env.PBRP_OUT_NAME }}
+            sha256sums.txt
+            compile_output.log
+          if-no-files-found: error
+
+      - name: Upload Failure Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PitchBlack-zircon-failure-logs
+          path: |
+            compile_output.log
+          if-no-files-found: ignore
