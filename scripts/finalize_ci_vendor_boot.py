@@ -135,6 +135,16 @@ def main() -> int:
         ent["data"] = xb
         by_name[cp_name] = ent
 
+    img_dir = dt_dir / "pbrp_theme" / "images"
+    if img_dir.exists():
+        for png in sorted(img_dir.glob("*.png")):
+            cp_name = f"twres/images/{png.name}"
+            by_name[cp_name] = {
+                "name": cp_name, "mode": 0o100644, "uid": 0, "gid": 0,
+                "nlink": 1, "mtime": 0, "devmaj": 0, "devmin": 0, "rdevmaj": 0, "rdevmin": 0,
+                "data": png.read_bytes(),
+            }
+
     dt_root = dt_dir / "recovery" / "root"
     for rel in (
         "miteelog.rc", "tee-supplicant.rc", "init.recovery.mt6886.rc", "init.recovery.usb.rc",
@@ -193,7 +203,9 @@ def main() -> int:
     # Strict verification on written image
     c_map = {x["name"]: x["data"] for x in parse_cpio(decompress_lz4_legacy(ram_lz4))}
     assert b'resolution width="1080" height="2307"' in c_map["twres/ui.xml"]
-    assert b'<icon resource="console"/>' in c_map["twres/extras.xml"]
+    assert b'name="su"' in c_map["twres/ui.xml"]
+    assert b'<icon resource="su"/>' in c_map["twres/extras.xml"]
+    assert "twres/images/fastbootd_tool.png" in c_map and "twres/images/mount_tool.png" in c_map
     assert "system/bin/mkfs.f2fs" in c_map
     assert b"/sys/class/thermal/thermal_zone47/temp" in c_map["system/bin/recovery"]
     assert struct.pack("<I", 500000000) not in c_map["system/bin/recovery"]

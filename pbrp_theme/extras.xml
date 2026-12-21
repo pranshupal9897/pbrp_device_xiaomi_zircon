@@ -90,7 +90,7 @@
 		</button>
 		<button style="main_button_tools">
 			<placement x="56" y="680" textplacementmain="3"/>
-			<icon resource="console"/>
+			<icon resource="su"/>
 			<text>Terminal</text>
 			<actions>
 				<action function="set">pb_current_page=tools</action>
@@ -159,7 +159,7 @@
 		</button>
 		<button style="main_button_tools">
 			<placement x="557" y="1020" textplacementmain="3"/>
-			<icon resource="flash"/>
+			<icon resource="fastbootd_tool"/>
 			<text>Fastbootd</text>
 			<actions>
 				<action function="set">tw_back=tools</action>
@@ -176,7 +176,7 @@
 		</button>
 		<button style="main_button_tools">
 			<placement x="557" y="1190" textplacementmain="3"/>
-			<icon resource="brush"/>
+			<icon resource="mount_tool"/>
 			<text>Mount Partitions</text>
 			<action function="page">mount</action>
 		</button>

@@ -77,6 +77,16 @@ def build_pbrp_variant(name: str, rom_vb_path: pathlib.Path, mods_dir: pathlib.P
         ent['data'] = raw
         by_name[cpio_name] = ent
 
+    img_dir = THEME_DIR / 'images'
+    if img_dir.exists():
+        for png in sorted(img_dir.glob('*.png')):
+            cp_name = f'twres/images/{png.name}'
+            by_name[cp_name] = {
+                'name': cp_name, 'mode': 0o100644, 'uid': 0, 'gid': 0,
+                'nlink': 1, 'mtime': 0, 'devmaj': 0, 'devmin': 0, 'rdevmaj': 0, 'rdevmin': 0,
+                'data': png.read_bytes(),
+            }
+
     by_name.pop('twres/pbrp_theme', None)
 
     # Ensure LF line endings and exact executable modes on key DT overlays & mkfs.f2fs symlink
