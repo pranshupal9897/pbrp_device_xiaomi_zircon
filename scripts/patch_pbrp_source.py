@@ -441,6 +441,21 @@ def patch_partition_cpp(root: str) -> None:
 
 
 def patch_twrp_functions_cpp(root: str) -> None:
+    hdr_p = os.path.join(root, "bootable/recovery/partitions.hpp")
+    with open(hdr_p, "r", encoding="utf-8", errors="replace") as f:
+        htxt = f.read()
+    htxt, hn = re.subn(
+        r'^([ \t]*)string Key_Directory;([^\n]*)',
+        r'public:\n\1string Key_Directory;\2\nprivate:',
+        htxt,
+        count=1,
+        flags=re.M,
+    )
+    assert hn == 1, "Could not locate string Key_Directory in partitions.hpp"
+    with open(hdr_p, "w", encoding="utf-8", newline="\n") as f:
+        f.write(htxt)
+    print("[PATCH OK] partitions.hpp (expose Key_Directory as public for TWFunc)")
+
     p = os.path.join(root, "bootable/recovery/twrp-functions.cpp")
     with open(p, "r", encoding="utf-8", errors="replace") as f:
         txt = f.read()
