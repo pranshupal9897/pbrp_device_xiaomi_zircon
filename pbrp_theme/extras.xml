@@ -90,7 +90,7 @@
 		</button>
 		<button style="main_button_tools">
 			<placement x="56" y="680" textplacementmain="3"/>
-			<icon resource="su"/>
+			<icon resource="console"/>
 			<text>Terminal</text>
 			<actions>
 				<action function="set">pb_current_page=tools</action>
@@ -158,8 +158,31 @@
 			<action function="reload"/>
 		</button>
 		<button style="main_button_tools">
-			<condition var1="fileexists" var2="/sdcard/PBRP/tools/magisk.zip"/>
 			<placement x="557" y="1020" textplacementmain="3"/>
+			<icon resource="flash"/>
+			<text>Fastbootd</text>
+			<actions>
+				<action function="set">tw_back=tools</action>
+				<action function="set">tw_action=reboot</action>
+				<action function="set">tw_action_param=fastboot</action>
+				<action function="set">tw_reboot_param=fastboot</action>
+				<action function="set">tw_has_action2=0</action>
+				<action function="set">tw_text1=Reboot to Fastbootd?</action>
+				<action function="set">tw_action_text1={@rebooting=Rebooting...}</action>
+				<action function="set">tw_complete_text1={@rebooting=Rebooting...}</action>
+				<action function="set">tw_slider_text={@swipe_reboot=Swipe to Reboot}</action>
+				<action function="page">confirm_action</action>
+			</actions>
+		</button>
+		<button style="main_button_tools">
+			<placement x="557" y="1190" textplacementmain="3"/>
+			<icon resource="brush"/>
+			<text>Mount Partitions</text>
+			<action function="page">mount</action>
+		</button>
+		<button style="main_button_tools">
+			<condition var1="fileexists" var2="/sdcard/PBRP/tools/magisk.zip"/>
+			<placement x="56" y="1360" textplacementmain="3"/>
 			<icon resource="magisk"/>
 			<text>{@Magisk_btn=Magisk}</text>
 			<actions>
@@ -178,7 +201,7 @@
 		</button>
 		<button style="main_button_tools">
 			<condition var1="fileexists" var2="/sdcard/PBRP/tools/unrootmagisk.zip"/>
-			<placement x="557" y="1190" textplacementmain="3"/>
+			<placement x="557" y="1360" textplacementmain="3"/>
 			<icon resource="unroot"/>
 			<text>{@Unroot_Magisk_btn=Unroot Magisk}</text>
 			<actions>
@@ -256,7 +279,7 @@
 				<listitem name="{@pb_advanced_stock_recovery=Simulate failure for actions}">
 					<data variable="pb_reboot_advanced_stock_recovery_check"/>
 				</listitem>
-				<listitem name="{@pb_reboot_dont_disable_stock_recovery_chk=}">
+				<listitem name="{@pb_reboot_dont_disable_stock_recovery_chk=Don't disable stock recovery}">
 					<condition var1="tw_mount_system_ro" op="!=" var2="0"/>
 					<data variable="pb_reboot_dont_disable_stock_recovery"/>
 				</listitem>
