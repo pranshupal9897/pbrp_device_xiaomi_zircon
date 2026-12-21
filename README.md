@@ -6,7 +6,7 @@
 
 ## Release Downloads (`Enforcing` & `Permissive` — 2 Files Only)
 
-Currently published release artifacts (`R12.1-zircon`) built with `5.15.123` modules + prior UI/SAR/Torch/fastbootd fixes (note: the latest FBEv2 retry/cancel + 120Hz lag/hang source updates on `main` are queued for the updated CI build and release refresh):
+Currently published release artifacts (`R12.1-zircon`) built with `5.15.123` modules + prior UI/SAR/Torch/fastbootd fixes (note: the latest **Universal `HOS3 5.15.194` + `miev.ko` Multi-ROM Touch Fix**, `120Hz` lag/hang fix, and FBEv2 retry/cancel source updates on `main` are queued for CI build and release refresh; locally baked images with the Universal Touch Fix use `486f48bf...` / `df8af839...`):
 
 | Mode | File | Kernel / Mode | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
@@ -21,8 +21,9 @@ Currently published release artifacts (`R12.1-zircon`) built with `5.15.123` mod
   - Offloads `minuitwrp/events.cpp` `IVibrator/vibratorfeature` Binder calls to a single persistent background worker thread with a cached binder handle (**0 ms UI-thread stall** instead of per-tap Binder lookup + `aw86927` I2C wait loops).
   - Patches `minuitwrp/graphics_drm.cpp` `update_plane_fb()` to use non-modeset `FB_ID`-only atomic commits with modeset fallback (avoiding per-frame MediaTek `mtk_crtc_update_ddp_state` modesets and `kmsg` spam).
   - Fixes shared `static` state bugs in `gui/text.cpp` (per-widget 1 Hz clock/temp refresh) and `gui/button.cpp` (per-instance `renderHighlight`), reduces `progress_bar` redraw rate (`150 fps` -> `30 fps`), and sets `schedutil` `500 us` ramp rates in `runatboot.sh`.
-- **Upgraded `5.15.123` Recovery Modules + Torch/Haptic `.ko`s & AVB-Clean Fstab (`recovery/root/lib/modules/`, `prebuilt/dtb`):**
-  - Bundles all `211` `.ko` modules + `modules.*` (`216` files) including `flashlight.ko`, `zircon_lm3644.ko`, `v4l2-fwnode.ko`, `v4l2-async.ko`, `mtk_bp_thl.ko`, and `haptic.ko` directly in `lib/modules/`, matching `275,426 B` DTB, and AVB-clean `first_stage_ramdisk/fstab.*`.
+- **Universal Multi-ROM Module Stack (`HOS3 5.15.194` + `miev.ko` + `275,488 B` DTB) & AVB-Clean Fstab (`recovery/root/lib/modules/`, `prebuilt/dtb`):**
+  - Upgrades base Stage-1/recovery modules + `275,488 B` DTB (`BOARD_DTB_SIZE := 275488`) to the unified `5.15.194-android13-8` stack (`206` stock modules including **`miev.ko`**, `mediatek-drm.ko`, `mtk_charger_framework.ko`, `xiaomi_touch.ko`, `goodix_core.ko`) plus `6` hardware-verified recovery modules (`flashlight.ko`, `zircon_lm3644.ko`, `v4l2-fwnode.ko`, `v4l2-async.ko`, `mtk_bp_thl.ko`, `haptic.ko`) = **`212` `.ko` modules**.
+  - Fixes **dead System OS touchscreen on HyperOS 3 / HyperOS 4 / ColorOS 16 / NothingOS v2** while preserving touchscreen across HyperOS 1 / HyperOS 2 / AOSP (`5.15.94`–`5.15.194` GKI KMI-compatible): `modules.load` (`181` lines) loads **`miev.ko`** in Stage 1 (`first_stage_init`) for `/vendor_dlkm/lib/modules/xiaomi_touch.ko` without preloading `xiaomi_touch.ko`/`goodix_core.ko` over System OS, while `modules.load.recovery` (`203` lines) loads the full touch + torch + haptics stack inside recovery, with AVB-clean `first_stage_ramdisk/fstab.*`.
 - **Native 20:9 Theme & Automated Zero-Bug CI Baker (`pbrp_theme/`, `finalize_ci_vendor_boot.py`):**
   - Native `1080x2307` 20:9 layout + `51x51` `su`/`fastbootd_tool`/`mount_tool` icons eliminating `(0,0)` text overlap & blank Tools cards + `PR (@Thetradergod)` maintainer credits in Splash, Header & About.
   - CI post-processor automatically overlays 20:9 `pbrp_theme/`, deletes 0-byte `twres/pbrp_theme`, adds `/system/bin/mkfs.f2fs -> /system/bin/make_f2fs`, enforces all `textplacementmain="3"` icons `<= 51px`, asserts `500000000` absent, kernel modules, `Change_System_Root` SAR fix, `thermal_zone47`, and emits ONLY the clean **Enforcing + Permissive** pair + `sha256sums.txt`.

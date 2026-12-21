@@ -164,8 +164,22 @@ def verify_pbrp_vendor_boot(raw: bytes, expect_permissive: bool | None = None) -
                 dims = _png_size(png_b) if png_b else None
                 assert dims and dims[1] <= 51, f"{xml_nm}: icon {rname!r} invalid size {dims} for textplacementmain=3"
 
-    for req_mod in ("lib/modules/flashlight.ko", "lib/modules/zircon_lm3644.ko", "lib/modules/haptic.ko"):
+    for req_mod in (
+        "lib/modules/miev.ko",
+        "lib/modules/xiaomi_touch.ko",
+        "lib/modules/goodix_core.ko",
+        "lib/modules/flashlight.ko",
+        "lib/modules/zircon_lm3644.ko",
+        "lib/modules/haptic.ko",
+    ):
         assert req_mod in c_map, f"Missing required module {req_mod}"
+    ml = c_map["lib/modules/modules.load"].decode("utf-8", "replace").splitlines()
+    mlr = c_map["lib/modules/modules.load.recovery"].decode("utf-8", "replace").splitlines()
+    mdep = c_map["lib/modules/modules.dep"].decode("utf-8", "replace")
+    assert "miev.ko" in ml, "miev.ko missing from Stage-1 modules.load"
+    assert "xiaomi_touch.ko" not in ml and "goodix_core.ko" not in ml, "Touch drivers must not be in Stage-1 modules.load"
+    assert "miev.ko" in mlr and "xiaomi_touch.ko" in mlr and "goodix_core.ko" in mlr, "Recovery touch stack incomplete"
+    assert "/lib/modules/miev.ko" in mdep and "/lib/modules/xiaomi_touch.ko: /lib/modules/miev.ko" in mdep, "modules.dep missing miev chain"
     assert "system/bin/mkfs.f2fs" in c_map
     assert b"/sys/class/thermal/thermal_zone47/temp" in c_map["system/bin/recovery"]
     assert struct.pack("<I", 500000000) not in c_map["system/bin/recovery"]
@@ -187,7 +201,9 @@ def bake_vendor_boot(raw: bytes, dt_dir: pathlib.Path, cmdline: bytes | None = N
     align = lambda x: ((x + pg - 1) // pg) * pg
     ram_off = align(hsz)
     dtb_off = ram_off + align(rsz)
-    dtb = raw[dtb_off : dtb_off + dtbsz]
+    dtb_path = dt_dir / "prebuilt" / "dtb"
+    dtb = dtb_path.read_bytes() if dtb_path.exists() else raw[dtb_off : dtb_off + dtbsz]
+    dtbsz = len(dtb)
 
     items = parse_cpio(decompress_lz4_legacy(raw[ram_off : ram_off + rsz]))
     by_name = {it["name"]: it for it in items}
@@ -218,6 +234,8 @@ def bake_vendor_boot(raw: bytes, dt_dir: pathlib.Path, cmdline: bytes | None = N
     for rel in (
         "miteelog.rc", "tee-supplicant.rc", "init.recovery.mt6886.rc", "init.recovery.usb.rc",
         "system/bin/overrideprops.sh", "system/bin/postfastboot.sh",
+        "system/bin/runatboot.sh", "system/bin/postrecoveryboot.sh",
+        "first_stage_ramdisk/fstab.mt6886", "first_stage_ramdisk/fstab.emmc",
     ):
         sp = dt_root / rel
         if sp.exists():
@@ -234,6 +252,9 @@ def bake_vendor_boot(raw: bytes, dt_dir: pathlib.Path, cmdline: bytes | None = N
 
     dt_mods = dt_root / "lib" / "modules"
     if dt_mods.exists():
+        keep_kos = {f"lib/modules/{mp.name}" for mp in dt_mods.iterdir() if mp.is_file() and mp.suffix == ".ko"}
+        for stale in [k for k in list(by_name) if k.startswith("lib/modules/") and k.endswith(".ko") and k not in keep_kos]:
+            by_name.pop(stale, None)
         for mp in sorted(dt_mods.iterdir()):
             if mp.is_file():
                 cp_name = f"lib/modules/{mp.name}"
