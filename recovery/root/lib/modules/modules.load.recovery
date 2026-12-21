@@ -194,3 +194,9 @@ hwid.ko
 simtray.ko
 mi-memory.ko
 perf_helper.ko
+v4l2-fwnode.ko
+v4l2-async.ko
+mtk_bp_thl.ko
+flashlight.ko
+zircon_lm3644.ko
+haptic.ko

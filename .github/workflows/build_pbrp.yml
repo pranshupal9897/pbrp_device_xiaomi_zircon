@@ -107,33 +107,36 @@ jobs:
           DATE_STR=$(date -u +%Y%m%d)
           OUT_NAME="PitchBlack-Unofficial-zircon-${DATE_STR}-vendor_boot.img"
           cp "$OUT_DIR/vendor_boot.img" "$GITHUB_WORKSPACE/${OUT_NAME}"
-          python3 "$HOME/pbrp/device/xiaomi/zircon/scripts/finalize_ci_vendor_boot.py" "$GITHUB_WORKSPACE/${OUT_NAME}" "$GITHUB_WORKSPACE/device_tree"
-          ln -sf "${OUT_NAME}" "$GITHUB_WORKSPACE/PitchBlack-Unofficial-zircon-vendor_boot.img"
-          echo "PBRP_OUT_NAME=${OUT_NAME}" >> "$GITHUB_ENV"
+          python3 "$HOME/pbrp/device/xiaomi/zircon/scripts/finalize_ci_vendor_boot.py" \
+            "$GITHUB_WORKSPACE/${OUT_NAME}" "$GITHUB_WORKSPACE/device_tree" \
+            --emit-pair "$GITHUB_WORKSPACE/release_out" "PitchBlack-R12.1-Unofficial-zircon"
+          ln -sf "release_out/PitchBlack-R12.1-Unofficial-zircon-Enforcing-vendor_boot.img" "$GITHUB_WORKSPACE/PitchBlack-Unofficial-zircon-vendor_boot.img"
+          echo "PBRP_OUT_NAME=release_out/PitchBlack-R12.1-Unofficial-zircon-Enforcing-vendor_boot.img" >> "$GITHUB_ENV"
 
       - name: Verify vendor_boot.img Header & Partition Limit
         run: |
-          IMG_PATH="${GITHUB_WORKSPACE}/${PBRP_OUT_NAME}"
-          SIZE=$(stat -c %s "$IMG_PATH")
-          echo "Built $PBRP_OUT_NAME: $SIZE bytes"
-          if [ "$SIZE" -gt 67108864 ]; then
-            echo "ERROR: Exceeds zircon 64 MiB vendor_boot partition ($SIZE > 67108864)"
-            exit 1
-          fi
-          MAGIC=$(head -c 8 "$IMG_PATH")
-          if [ "$MAGIC" != "VNDRBOOT" ]; then
-            echo "ERROR: Missing VNDRBOOT magic header ($MAGIC)"
-            exit 1
-          fi
-          sha256sum "$IMG_PATH" | tee "$GITHUB_WORKSPACE/sha256sums.txt"
+          for IMG_PATH in "$GITHUB_WORKSPACE"/release_out/*.img; do
+            SIZE=$(stat -c %s "$IMG_PATH")
+            echo "Built $(basename "$IMG_PATH"): $SIZE bytes"
+            if [ "$SIZE" -gt 67108864 ]; then
+              echo "ERROR: Exceeds zircon 64 MiB vendor_boot partition ($SIZE > 67108864)"
+              exit 1
+            fi
+            MAGIC=$(head -c 8 "$IMG_PATH")
+            if [ "$MAGIC" != "VNDRBOOT" ]; then
+              echo "ERROR: Missing VNDRBOOT magic header ($MAGIC)"
+              exit 1
+            fi
+          done
+          cat "$GITHUB_WORKSPACE/release_out/sha256sums.txt"
 
       - name: Upload PitchBlack Artifact
         uses: actions/upload-artifact@v4
         with:
           name: PitchBlack-${{ inputs.pb_branch }}-zircon-vendor_boot
           path: |
-            ${{ env.PBRP_OUT_NAME }}
-            sha256sums.txt
+            release_out/*.img
+            release_out/sha256sums.txt
             compile_output.log
           if-no-files-found: error
 

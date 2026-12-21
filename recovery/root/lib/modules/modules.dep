@@ -203,3 +203,9 @@
 /lib/modules/mac80211.ko: /lib/modules/cfg80211.ko
 /lib/modules/mtk-mmdvfs-ftrace.ko:
 /lib/modules/mtk_mdpm.ko:
+/lib/modules/v4l2-fwnode.ko: /lib/modules/v4l2-async.ko
+/lib/modules/v4l2-async.ko:
+/lib/modules/mtk_bp_thl.ko:
+/lib/modules/flashlight.ko: /lib/modules/mtk_battery_oc_throttling.ko /lib/modules/mtk_bp_thl.ko /lib/modules/mtk_low_battery_throttling.ko /lib/modules/pmic_lvsys_notify.ko /lib/modules/pmic_lbat_service.ko /lib/modules/mtk_pbm.ko /lib/modules/mtk_mdpm.ko /lib/modules/mtk_dynamic_loading_throttling.ko
+/lib/modules/zircon_lm3644.ko: /lib/modules/flashlight.ko /lib/modules/mtk_battery_oc_throttling.ko /lib/modules/mtk_bp_thl.ko /lib/modules/mtk_low_battery_throttling.ko /lib/modules/pmic_lvsys_notify.ko /lib/modules/pmic_lbat_service.ko /lib/modules/mtk_pbm.ko /lib/modules/mtk_mdpm.ko /lib/modules/mtk_dynamic_loading_throttling.ko /lib/modules/v4l2-async.ko
+/lib/modules/haptic.ko:

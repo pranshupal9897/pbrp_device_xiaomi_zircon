@@ -179,6 +179,10 @@ def build_pbrp_variant(name: str, rom_vb_path: pathlib.Path, mods_dir: pathlib.P
         ctx_txt = c_map.get(ctx_nm, b'').decode('utf-8', 'replace')
         missing_types = [t for t in sorted(set(re.findall(r'u:object_r:([a-zA-Z0-9_]+):s0', ctx_txt))) if t.encode('ascii') not in c_map['sepolicy']]
         assert not missing_types, f'{ctx_nm} references SELinux types absent from sepolicy: {missing_types[:10]}'
+    for req_mod in ('lib/modules/flashlight.ko', 'lib/modules/zircon_lm3644.ko', 'lib/modules/haptic.ko'):
+        assert req_mod in c_map, f'Missing required module {req_mod}'
+    assert 'twres/images/fastbootd_tool.png' in c_map and 'twres/images/mount_tool.png' in c_map
+    assert b'name="su"' in c_map['twres/ui.xml'] and b'<icon resource="su"/>' in c_map['twres/extras.xml']
     sha = hashlib.sha256(out_img).hexdigest()
     print(f'ROUNDTRIP VERIFIED! {out_path.name} SHA256={sha}')
     return sha
