@@ -6,12 +6,12 @@
 
 ## Release Downloads (`Enforcing` & `Permissive` — 2 Files Only)
 
-Currently published release artifacts (`R12.1-zircon`) built with `5.15.123` modules + prior UI/SAR/Torch/fastbootd fixes (note: the latest **Universal `HOS3 5.15.194` + `miev.ko` Multi-ROM Touch Fix**, `120Hz` lag/hang fix, and FBEv2 retry/cancel source updates on `main` are queued for CI build and release refresh; locally baked images with the Universal Touch Fix use `486f48bf...` / `df8af839...`):
+Currently published release artifacts (`R12.1-zircon`) built by GitHub Actions CI Run `#9` (`50872898507`, commit `5db8b5d`) with the unified **Universal `HOS3 5.15.194` + `miev.ko` + `275,488 B` DTB Multi-ROM Touch Stack**, `120Hz` lag/hang fix (`f0b32df`), FBEv2 retry/cancel fix (`2fe2d05`), and `Key_Directory` visibility fix (`5db8b5d`):
 
 | Mode | File | Kernel / Mode | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
-| **Enforcing** | `PitchBlack-R12.1-Unofficial-zircon-Enforcing-vendor_boot.img` | `5.15.123-android13-8` (`bootopt=64S3,32N2,64N2`) | 67,108,864 B | `7099ce44326e006ff32612e79a2650705d7c91162c922645bcb149f7920c970b` |
-| **Permissive** | `PitchBlack-R12.1-Unofficial-zircon-Permissive-vendor_boot.img` | `5.15.123-android13-8` (`androidboot.selinux=permissive`) | 67,108,864 B | `2f9185caeb00f3b752b4f1a7db80001d3b15bc539ee948cdb262dc300ee3ad07` |
+| **Enforcing** | `PitchBlack-R12.1-Unofficial-zircon-Enforcing-vendor_boot.img` | `5.15.94`–`5.15.194` Universal (`bootopt=64S3,32N2,64N2`) | 67,108,864 B | `a5bc0da73de50250e62f195a31f4cc9c569816d005876898a20bd20b202b8aec` |
+| **Permissive** | `PitchBlack-R12.1-Unofficial-zircon-Permissive-vendor_boot.img` | `5.15.94`–`5.15.194` Universal (`androidboot.selinux=permissive`) | 67,108,864 B | `7930a35fcd9e49de927c29e2fb41bfc4d005bdb00d4bb445bd119fb3e30432bb` |
 
 *(Need a custom kernel module set for another port kernel? Use [`scripts/build_zircon_pbrp_vb.py`](scripts/build_zircon_pbrp_vb.py) locally.)*
 
