@@ -151,9 +151,8 @@ TW_BATTERY_SYSFS_WAIT_SECONDS := 6
 TARGET_USE_CUSTOM_LUN_FILE_PATH := /config/usb_gadget/g1/functions/mass_storage.usb0/lun.%d/file
 MAINTAINER := PR (@Thetradergod)
 
-# PitchBlack Recovery Specifics
+# PitchBlack Recovery Specifics (leave PB_DEVICE_MODEL unset due to upstream Android.mk:61 ifeq bug)
 PB_OFFICIAL := false
-PB_DEVICE_MODEL := Redmi Note 13 Pro+ 5G
 PB_DISABLE_DEFAULT_DM_VERITY := true
 PB_DISABLE_DEFAULT_TREBLE_COMP := true
 PB_TORCH_PATH := "/sys/class/leds/zircon_torch0"

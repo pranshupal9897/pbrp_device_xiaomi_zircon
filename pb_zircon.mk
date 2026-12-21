@@ -24,10 +24,9 @@ PRODUCT_MANUFACTURER := Xiaomi
 BOARD_VENDOR := xiaomi
 TARGET_VENDOR := xiaomi
 
-# PitchBlack Build Info
+# PitchBlack Build Info (leave PB_DEVICE_MODEL unset so Android.mk defines -DPB_DEVICE_MODEL='"zircon"')
 MAINTAINER := PR (@Thetradergod)
 PB_OFFICIAL := false
-PB_DEVICE_MODEL := Redmi Note 13 Pro+ 5G
 
 # Vendor boot recovery indicator (ro.pb.maintainer is set in system.prop)
 PRODUCT_PROPERTY_OVERRIDES += \
