@@ -128,7 +128,7 @@ TARGET_INIT_VENDOR_LIB := libinit_zircon
 TARGET_RECOVERY_DEVICE_MODULES := libinit_zircon
 
 # Recovery UI & Features
-TW_FRAMERATE := 60
+TW_FRAMERATE := 120
 TW_Y_OFFSET := 106
 TW_H_OFFSET := -106
 # Native 20:9 (1080x2307) custom PBRP theme for exact 1:1 scaling on 1220x2712

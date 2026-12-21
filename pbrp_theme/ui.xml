@@ -1091,7 +1091,7 @@
 			<animation>
 				<placement x="45" y="%row21_y%"/>
 				<resource name="progress"/>
-				<speed fps="150" render="2"/>
+				<speed fps="30" render="2"/>
 				<loop frame="1"/>
 			</animation>
 			<progressbar>

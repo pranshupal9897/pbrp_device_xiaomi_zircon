@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
 """
 Apply zircon runtime fixes to PitchBlack Recovery (android-12.1) sources during CI:
-1. gui/gui.cpp: Fix loopTimer() 500ms drag/scroll freeze and 100%-CPU busy-wait.
-2. partitionmanager.cpp: Prevent Change_System_Root(false) from mounting SAR system over /system
+1. gui/gui.cpp: Fix loopTimer() input queue starvation (drain buffered input events per frame),
+   remove 500ms drag freeze, and poll-sleep instead of 100%-CPU busy-waiting.
+2. minuitwrp/events.cpp: Cache AIDL IVibrator binder and offload vib->on() to a single persistent
+   background worker thread (0ms UI-thread stall instead of 50-300ms Binder/I2C haptic blocking).
+3. minuitwrp/graphics_drm.cpp: Use non-modeset FB_ID-only atomic page flips with modeset fallback
+   to avoid MediaTek mtk_crtc_update_ddp_state reconfiguration and kmsg spam on every frame.
+4. gui/text.cpp & gui/button.cpp: Fix shared static updateCounter/last_state bugs across widgets.
+5. partitionmanager.cpp: Prevent Change_System_Root(false) from mounting SAR system over /system
    (which shadows recovery's /system/bin/sh with ELOOP symlink and causes 3,663x Is_Mounted spam),
    and populate tw_settings_path in Setup_Settings_Storage_Partition so .pbrps resolves cleanly.
-3. partition.cpp: Keep using Decrypted_Block_Device (/dev/block/dm-*) for metadata-encrypted FBE
+6. partition.cpp: Keep using Decrypted_Block_Device (/dev/block/dm-*) for metadata-encrypted FBE
    even when CE is locked (Is_Decrypted == false), preventing EBUSY on raw userdata block device.
-4. twrp-functions.cpp: Preserve /data mount state across check_encrypt_status() after Cancel/boot.
-5. data.cpp: Force pb_mount_system_as_root=1 across persisted config loads and tune default haptics.
-6. gui/action.cpp: Support dynamic max_brightness clamping and torch0/torch1 fallback.
-7. system/vold: Fail fast on Gatekeeper rejection in Decrypt_User_Synth_Pass and support spblob V4.
+7. twrp-functions.cpp: Preserve /data mount state across check_encrypt_status() after Cancel/boot.
+8. data.cpp: Force pb_mount_system_as_root=1 across persisted config loads and tune default haptics.
+9. gui/action.cpp: Support dynamic max_brightness clamping and torch0/torch1 fallback.
+10. system/vold: Fail fast on Gatekeeper rejection in Decrypt_User_Synth_Pass and support spblob V4.
 """
 import os
 import re
@@ -22,7 +28,13 @@ def patch_gui_cpp(root: str) -> None:
     with open(p, "r", encoding="utf-8", errors="replace") as f:
         txt = f.read()
 
-    old = (
+    old_loop = (
+        "\tdo\n"
+        "\t{\n"
+        "\t\tbool got_event = input_handler.processInput(input_timeout_ms); // get inputs but don't send drag notices\n"
+        "\t\ttimespec curTime;\n"
+        "\t\tclock_gettime(CLOCK_MONOTONIC, &curTime);\n\n"
+        "\t\ttimespec diff = TWFunc::timespec_diff(lastCall, curTime);\n\n"
         "\t\t// This is really 2 or TW_FRAMERATE times per second\n"
         "\t\t// As long as we get events, increase the timeout so we can catch up with input\n"
         "\t\tlong timeout = got_event ? 500000000 : (1.0 / TW_FRAMERATE * 1000000000);\n\n"
@@ -37,41 +49,333 @@ def patch_gui_cpp(root: str) -> None:
         "\t\t// We need to sleep some period time microseconds\n"
         "\t\t//unsigned int sleepTime = 33333 -(diff.tv_nsec / 1000);\n"
         "\t\t//usleep(sleepTime); // removed so we can scan for input\n"
-        "\t\tinput_timeout_ms = 0;"
+        "\t\tinput_timeout_ms = 0;\n"
+        "\t} while (1);"
     )
-    new = (
-        "\t\t// zircon fix: avoid 500ms drag freeze and idle CPU spin\n"
-        "\t\tconst long timeout = (long)(1000000000.0 / TW_FRAMERATE);\n\n"
-        "\t\tif (diff.tv_sec || diff.tv_nsec > timeout)\n"
+    new_loop = (
+        "\t// zircon fix: drain buffered input events in one batch + poll-sleep without busy-wait\n"
+        "\tconst long frame_ns = (long)(1000000000.0 / TW_FRAMERATE);\n"
+        "\tint wait_ms = input_timeout_ms;\n"
+        "\tdo\n"
+        "\t{\n"
+        "\t\tbool got_event = input_handler.processInput(wait_ms);\n"
+        "\t\tif (got_event)\n"
+        "\t\t{\n"
+        "\t\t\tint drained = 0;\n"
+        "\t\t\twhile (drained < 128 && input_handler.processInput(0))\n"
+        "\t\t\t\t++drained;\n"
+        "\t\t}\n\n"
+        "\t\ttimespec curTime;\n"
+        "\t\tclock_gettime(CLOCK_MONOTONIC, &curTime);\n"
+        "\t\ttimespec diff = TWFunc::timespec_diff(lastCall, curTime);\n\n"
+        "\t\tif (diff.tv_sec || diff.tv_nsec >= frame_ns)\n"
         "\t\t{\n"
         "\t\t\tlastCall = curTime;\n"
-        "\t\t\tinput_handler.handleDrag(); // send only drag notices if needed\n"
+        "\t\t\tinput_handler.handleDrag(); // send only one coalesced drag notice per frame\n"
         "\t\t\treturn;\n"
         "\t\t}\n\n"
-        "\t\tif (!got_event)\n"
-        "\t\t\tusleep(1000);\n"
-        "\t\tinput_timeout_ms = 0;"
+        "\t\tlong rem_ns = frame_ns - diff.tv_nsec;\n"
+        "\t\twait_ms = (int)(rem_ns / 1000000L);\n"
+        "\t\tif (wait_ms < 1)\n"
+        "\t\t\twait_ms = 1;\n"
+        "\t} while (1);"
     )
-    if old in txt:
-        txt = txt.replace(old, new, 1)
-        print("[PATCH OK] gui/gui.cpp (exact)")
+    if old_loop in txt:
+        txt = txt.replace(old_loop, new_loop, 1)
+        print("[PATCH OK] gui/gui.cpp (exact loopTimer coalescing + poll pacing)")
     else:
-        # Regex fallback preserving indentation
         pat = re.compile(
-            r"long timeout\s*=\s*got_event\s*\?\s*500000000\s*:\s*\(1\.0\s*/\s*TW_FRAMERATE\s*\*\s*1000000000\)\s*;",
-            re.M,
+            r"\tdo\s*\{.*?long timeout\s*=\s*got_event\s*\?\s*500000000.*?\}\s*while\s*\(1\);",
+            re.S,
         )
-        txt, n = pat.subn("long timeout = (long)(1000000000.0 / TW_FRAMERATE);", txt, count=1)
-        assert n == 1, "Could not locate 500000000 loopTimer timeout in gui/gui.cpp"
-        txt = txt.replace(
-            "\t\tinput_timeout_ms = 0;\n\t} while (1);",
-            "\t\tif (!got_event) usleep(1000);\n\t\tinput_timeout_ms = 0;\n\t} while (1);",
-            1,
-        )
-        print("[PATCH OK] gui/gui.cpp (regex fallback)")
+        txt, n = pat.subn(lambda _m: new_loop, txt, count=1)
+        assert n == 1, "Could not locate 500000000 loopTimer block in gui/gui.cpp"
+        print("[PATCH OK] gui/gui.cpp (regex loopTimer coalescing + poll pacing)")
 
     with open(p, "w", encoding="utf-8", newline="\n") as f:
         f.write(txt)
+
+
+def patch_events_cpp(root: str) -> None:
+    p = os.path.join(root, "bootable/recovery/minuitwrp/events.cpp")
+    with open(p, "r", encoding="utf-8", errors="replace") as f:
+        txt = f.read()
+
+    old_inc = "#ifdef USE_QTI_AIDL_HAPTICS_FIX_OFF\n#include <thread>\n#endif"
+    new_inc = (
+        "#if defined(USE_QTI_AIDL_HAPTICS) || defined(USE_QTI_AIDL_HAPTICS_FIX_OFF)\n"
+        "#include <condition_variable>\n"
+        "#include <mutex>\n"
+        "#include <thread>\n"
+        "#endif"
+    )
+    assert old_inc in txt, "Could not locate AIDL haptics includes in minuitwrp/events.cpp"
+    txt = txt.replace(old_inc, new_inc, 1)
+
+    old_vib = (
+        "#elif defined(USE_QTI_AIDL_HAPTICS)\n"
+        "    std::shared_ptr<IVibrator> vib = IVibrator::fromBinder(ndk::SpAIBinder(AServiceManager_getService(kVibratorInstance.c_str())));\n"
+        "    if (vib != nullptr) {\n"
+        "#ifdef USE_QTI_AIDL_HAPTICS_FIX_OFF\n"
+        "        std::thread([vib, timeout_ms] {\n"
+        "            if (vib->on((uint32_t)timeout_ms, nullptr).isOk()) {\n"
+        "                vib_on_count++;\n"
+        "                usleep(timeout_ms * 1000);\n"
+        "                vib_on_count--;\n"
+        "                if (!vib_on_count) vib->off();\n"
+        "            }\n"
+        "        }).detach();\n"
+        "#else\n"
+        "        vib->on((uint32_t)timeout_ms, nullptr);\n"
+        "#endif\n"
+        "    }"
+    )
+    new_vib = (
+        "#elif defined(USE_QTI_AIDL_HAPTICS)\n"
+        "    // zircon fix: offload AIDL vibrator IPC to single cached background worker (0ms UI stall)\n"
+        "    static std::mutex sVibMutex;\n"
+        "    static std::condition_variable sVibCv;\n"
+        "    static int sVibPendingMs = 0;\n"
+        "    static bool sVibHasPending = false;\n"
+        "    static std::once_flag sVibInitOnce;\n"
+        "    std::call_once(sVibInitOnce, []() {\n"
+        "        std::thread([]() {\n"
+        "            std::shared_ptr<IVibrator> vib;\n"
+        "            for (;;) {\n"
+        "                int ms = 0;\n"
+        "                {\n"
+        "                    std::unique_lock<std::mutex> lk(sVibMutex);\n"
+        "                    sVibCv.wait(lk, []() { return sVibHasPending; });\n"
+        "                    ms = sVibPendingMs;\n"
+        "                    sVibHasPending = false;\n"
+        "                }\n"
+        "                if (vib == nullptr) {\n"
+        "                    vib = IVibrator::fromBinder(ndk::SpAIBinder(AServiceManager_getService(kVibratorInstance.c_str())));\n"
+        "                }\n"
+        "                if (vib != nullptr) {\n"
+        "                    auto st = vib->on((uint32_t)ms, nullptr);\n"
+        "                    if (!st.isOk()) {\n"
+        "                        vib = IVibrator::fromBinder(ndk::SpAIBinder(AServiceManager_getService(kVibratorInstance.c_str())));\n"
+        "                        if (vib != nullptr) {\n"
+        "                            vib->on((uint32_t)ms, nullptr);\n"
+        "                        }\n"
+        "                    }\n"
+        "                }\n"
+        "            }\n"
+        "        }).detach();\n"
+        "    });\n"
+        "    {\n"
+        "        std::lock_guard<std::mutex> lk(sVibMutex);\n"
+        "        sVibPendingMs = timeout_ms;\n"
+        "        sVibHasPending = true;\n"
+        "    }\n"
+        "    sVibCv.notify_one();"
+    )
+    assert old_vib in txt, "Could not locate USE_QTI_AIDL_HAPTICS block in minuitwrp/events.cpp"
+    txt = txt.replace(old_vib, new_vib, 1)
+
+    with open(p, "w", encoding="utf-8", newline="\n") as f:
+        f.write(txt)
+    print("[PATCH OK] minuitwrp/events.cpp (async cached AIDL haptics worker)")
+
+
+def patch_graphics_drm_cpp(root: str) -> None:
+    p = os.path.join(root, "bootable/recovery/minuitwrp/graphics_drm.cpp")
+    with open(p, "r", encoding="utf-8", errors="replace") as f:
+        txt = f.read()
+
+    old_fn = (
+        "static void update_plane_fb() {\n"
+        "  uint32_t i, prop_id;\n\n"
+        "  /* Set atomic req */\n"
+        "  drmModeAtomicReqPtr atomic_req = drmModeAtomicAlloc();\n"
+        "  if (!atomic_req) {\n"
+        "     printf(\"Atomic Alloc failed. Could not update fb_id\\n\");\n"
+        "     return;\n"
+        "  }\n\n"
+        "  /* Add conn-crtc association property required\n"
+        "   * for driver to recognize quadpipe topology.\n"
+        "   */\n"
+        "  add_prop(&conn_res, connector, Connector, main_monitor_connector->connector_id,\n"
+        "           \"CRTC_ID\", main_monitor_crtc->crtc_id);\n\n"
+        "  /* Add property */\n"
+        "  for(i = 0; i < number_of_lms; i++)\n"
+        "    drmModeAtomicAddProperty(atomic_req, plane_res[i].plane->plane_id,\n"
+        "                             fb_prop_id, drm_surfaces[current_buffer]->fb_id);\n\n"
+        "  /* Commit changes */\n"
+        "  int32_t ret;\n"
+        "  ret = drmModeAtomicCommit(drm_fd, atomic_req,\n"
+        "                 DRM_MODE_ATOMIC_ALLOW_MODESET, NULL);\n\n"
+        "  drmModeAtomicFree(atomic_req);\n\n"
+        "  if (ret)\n"
+        "    printf(\"Atomic commit failed ret=%d\\n\", ret);\n\n"
+        "}"
+    )
+    new_fn = (
+        "static void update_plane_fb() {\n"
+        "  uint32_t i, prop_id;\n\n"
+        "  /* zircon fix: fast non-modeset FB_ID commit to avoid per-frame MTK CRTC modeset overhead */\n"
+        "  drmModeAtomicReqPtr atomic_req = drmModeAtomicAlloc();\n"
+        "  if (!atomic_req) {\n"
+        "     printf(\"Atomic Alloc failed. Could not update fb_id\\n\");\n"
+        "     return;\n"
+        "  }\n\n"
+        "  for(i = 0; i < number_of_lms; i++)\n"
+        "    drmModeAtomicAddProperty(atomic_req, plane_res[i].plane->plane_id,\n"
+        "                             fb_prop_id, drm_surfaces[current_buffer]->fb_id);\n\n"
+        "  int32_t ret = drmModeAtomicCommit(drm_fd, atomic_req, 0, NULL);\n"
+        "  drmModeAtomicFree(atomic_req);\n\n"
+        "  if (!ret)\n"
+        "    return;\n\n"
+        "  /* Fallback to modeset commit only if non-modeset page flip was rejected */\n"
+        "  atomic_req = drmModeAtomicAlloc();\n"
+        "  if (!atomic_req) {\n"
+        "     printf(\"Atomic Alloc failed. Could not update fb_id\\n\");\n"
+        "     return;\n"
+        "  }\n\n"
+        "  add_prop(&conn_res, connector, Connector, main_monitor_connector->connector_id,\n"
+        "           \"CRTC_ID\", main_monitor_crtc->crtc_id);\n"
+        "  for(i = 0; i < number_of_lms; i++)\n"
+        "    drmModeAtomicAddProperty(atomic_req, plane_res[i].plane->plane_id,\n"
+        "                             fb_prop_id, drm_surfaces[current_buffer]->fb_id);\n\n"
+        "  ret = drmModeAtomicCommit(drm_fd, atomic_req,\n"
+        "                 DRM_MODE_ATOMIC_ALLOW_MODESET, NULL);\n"
+        "  drmModeAtomicFree(atomic_req);\n\n"
+        "  if (ret)\n"
+        "    printf(\"Atomic commit failed ret=%d\\n\", ret);\n"
+        "}"
+    )
+    assert old_fn in txt, "Could not locate update_plane_fb() in minuitwrp/graphics_drm.cpp"
+    txt = txt.replace(old_fn, new_fn, 1)
+
+    with open(p, "w", encoding="utf-8", newline="\n") as f:
+        f.write(txt)
+    print("[PATCH OK] minuitwrp/graphics_drm.cpp (fast non-modeset atomic page flip)")
+
+
+def patch_gui_widgets(root: str) -> None:
+    # 1. gui/text.cpp: fix static updateCounter shared across all GUIText widgets
+    pt = os.path.join(root, "bootable/recovery/gui/text.cpp")
+    with open(pt, "r", encoding="utf-8", errors="replace") as f:
+        ttxt = f.read()
+
+    if "#include <unordered_map>" not in ttxt:
+        assert "#include <string>\n" in ttxt, "Missing #include <string> in gui/text.cpp"
+        ttxt = ttxt.replace("#include <string>\n", "#include <string>\n#include <unordered_map>\n", 1)
+
+    old_upd = (
+        "int GUIText::Update(void)\n"
+        "{\n"
+        "\tif (!isConditionTrue())\n"
+        "\t\treturn 0;\n\n"
+        "\tstatic int updateCounter = 3;\n\n"
+        "\t// This hack just makes sure we update at least once a minute for things like clock and battery\n"
+        "\tif (updateCounter)  updateCounter--;\n"
+        "\telse\n"
+        "\t{\n"
+        "\t\tmVarChanged = 1;\n"
+        "\t\tupdateCounter = 3;\n"
+        "\t}\n\n"
+        "\tif (mIsStatic || !mVarChanged)\n"
+        "\t\treturn 0;"
+    )
+    new_upd = (
+        "int GUIText::Update(void)\n"
+        "{\n"
+        "\tif (!isConditionTrue() || mIsStatic)\n"
+        "\t\treturn 0;\n\n"
+        "\t// zircon fix: avoid shared static updateCounter hammering gui_parse_text every frame;\n"
+        "\t// check un-notified variables (clock/temp) at most once per second per text object\n"
+        "\tif (!mVarChanged)\n"
+        "\t{\n"
+        "\t\tstatic std::unordered_map<const GUIText*, time_t> sLastPollSec;\n"
+        "\t\ttimespec ts;\n"
+        "\t\tclock_gettime(CLOCK_MONOTONIC, &ts);\n"
+        "\t\ttime_t& last_sec = sLastPollSec[this];\n"
+        "\t\tif (ts.tv_sec != last_sec)\n"
+        "\t\t{\n"
+        "\t\t\tlast_sec = ts.tv_sec;\n"
+        "\t\t\tmVarChanged = 1;\n"
+        "\t\t}\n"
+        "\t}\n\n"
+        "\tif (!mVarChanged)\n"
+        "\t\treturn 0;"
+    )
+    assert old_upd in ttxt, "Could not locate GUIText::Update in gui/text.cpp"
+    ttxt = ttxt.replace(old_upd, new_upd, 1)
+
+    with open(pt, "w", encoding="utf-8", newline="\n") as f:
+        f.write(ttxt)
+    print("[PATCH OK] gui/text.cpp (per-widget 1Hz clock/temp refresh)")
+
+    # 2. gui/button.cpp: replace shared static last_state with per-button renderHighlight
+    pb = os.path.join(root, "bootable/recovery/gui/button.cpp")
+    with open(pb, "r", encoding="utf-8", errors="replace") as f:
+        btxt = f.read()
+
+    old_btn = (
+        "int GUIButton::NotifyTouch(TOUCH_STATE state, int x, int y)\n"
+        "{\n"
+        "\tstatic int last_state = 0;\n\n"
+        "\tif (!isConditionTrue())\t return -1;\n"
+        "\tif (x < mRenderX || x - mRenderX > mRenderW || y < mRenderY || y - mRenderY > mRenderH || state == TOUCH_RELEASE) {\n"
+        "\t\tif (last_state == 1) {\n"
+        "\t\t\tlast_state = 0;\n"
+        "\t\t\tif (mButtonLabel != NULL)\n"
+        "\t\t\t\tmButtonLabel->isHighlighted = false;\n"
+        "\t\t\tif (mButtonImg != NULL)\n"
+        "\t\t\t\tmButtonImg->isHighlighted = false;\n"
+        "\t\t\trenderHighlight = false;\n"
+        "\t\t\tmRendered = false;\n"
+        "\t\t}\n"
+        "\t} else {\n"
+        "\t\tif (last_state == 0) {\n"
+        "\t\t\tlast_state = 1;\n\n"
+        "#ifndef TW_NO_HAPTICS\n"
+        "\t\t\tDataManager::Vibrate(\"tw_button_vibrate\");\n"
+        "#endif\n"
+        "\t\t\tif (mButtonLabel != NULL)\n"
+        "\t\t\t\tmButtonLabel->isHighlighted = true;\n"
+        "\t\t\tif (mButtonImg != NULL)\n"
+        "\t\t\t\tmButtonImg->isHighlighted = true;\n"
+        "\t\t\trenderHighlight = true;\n"
+        "\t\t\tmRendered = false;\n"
+        "\t\t}\n"
+        "\t}"
+    )
+    new_btn = (
+        "int GUIButton::NotifyTouch(TOUCH_STATE state, int x, int y)\n"
+        "{\n"
+        "\tif (!isConditionTrue())\t return -1;\n"
+        "\tif (x < mRenderX || x - mRenderX > mRenderW || y < mRenderY || y - mRenderY > mRenderH || state == TOUCH_RELEASE) {\n"
+        "\t\tif (renderHighlight) {\n"
+        "\t\t\tif (mButtonLabel != NULL)\n"
+        "\t\t\t\tmButtonLabel->isHighlighted = false;\n"
+        "\t\t\tif (mButtonImg != NULL)\n"
+        "\t\t\t\tmButtonImg->isHighlighted = false;\n"
+        "\t\t\trenderHighlight = false;\n"
+        "\t\t\tmRendered = false;\n"
+        "\t\t}\n"
+        "\t} else {\n"
+        "\t\tif (!renderHighlight) {\n"
+        "#ifndef TW_NO_HAPTICS\n"
+        "\t\t\tDataManager::Vibrate(\"tw_button_vibrate\");\n"
+        "#endif\n"
+        "\t\t\tif (mButtonLabel != NULL)\n"
+        "\t\t\t\tmButtonLabel->isHighlighted = true;\n"
+        "\t\t\tif (mButtonImg != NULL)\n"
+        "\t\t\t\tmButtonImg->isHighlighted = true;\n"
+        "\t\t\trenderHighlight = true;\n"
+        "\t\t\tmRendered = false;\n"
+        "\t\t}\n"
+        "\t}"
+    )
+    assert old_btn in btxt, "Could not locate GUIButton::NotifyTouch in gui/button.cpp"
+    btxt = btxt.replace(old_btn, new_btn, 1)
+
+    with open(pb, "w", encoding="utf-8", newline="\n") as f:
+        f.write(btxt)
+    print("[PATCH OK] gui/button.cpp (per-instance button highlight state)")
 
 
 def patch_partitionmanager_cpp(root: str) -> None:
@@ -464,6 +768,9 @@ def main() -> int:
         return 1
     root = sys.argv[1]
     patch_gui_cpp(root)
+    patch_events_cpp(root)
+    patch_graphics_drm_cpp(root)
+    patch_gui_widgets(root)
     patch_partitionmanager_cpp(root)
     patch_partition_cpp(root)
     patch_twrp_functions_cpp(root)

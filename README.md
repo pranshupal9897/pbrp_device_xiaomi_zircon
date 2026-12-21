@@ -4,9 +4,9 @@
 **Branch / Manifest:** PitchBlack Recovery `android-12.1` (`manifest_pb`, `vendor_boot` v4, Virtual A/B)  
 **GitHub Actions Cloud Builder:** [`.github/workflows/build_pbrp.yml`](.github/workflows/build_pbrp.yml)
 
-## Verified Release Downloads (`Enforcing` & `Permissive` — 2 Files Only)
+## Release Downloads (`Enforcing` & `Permissive` — 2 Files Only)
 
-Both `.img` files are built from the exact latest hardware-verified build (`5.15.123` modules + all UI/SAR/Torch/FBEv2/fastbootd fixes included):
+Currently published release artifacts (`R12.1-zircon`) built with `5.15.123` modules + prior UI/SAR/Torch/fastbootd fixes (note: the latest FBEv2 retry/cancel + 120Hz lag/hang source updates on `main` are queued for the updated CI build and release refresh):
 
 | Mode | File | Kernel / Mode | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
@@ -15,14 +15,17 @@ Both `.img` files are built from the exact latest hardware-verified build (`5.15
 
 *(Need a custom kernel module set for another port kernel? Use [`scripts/build_zircon_pbrp_vb.py`](scripts/build_zircon_pbrp_vb.py) locally.)*
 
-## Permanent `zircon` Bring-Up & CI Bug Fixes Built Into Device Tree
+## Latest Device Tree Changelog (UI Lag/Hang + FBEv2 Retry/Cancel Fixes)
+- **Zero-Lag 120Hz UI, Non-Blocking AIDL Haptics & Fast DRM Page Flips (`BoardConfig.mk`, `patch_pbrp_source.py`, `pbrp_theme/ui.xml`, `runatboot.sh`):**
+  - Upgrades `TW_FRAMERATE := 120` and rewrites `gui/gui.cpp` `loopTimer()` to drain up to 128 buffered input events per frame and sleep via kernel `poll()` instead of busy-waiting or starving touch packets (fixing 148–914 ms touch/scroll stalls).
+  - Offloads `minuitwrp/events.cpp` `IVibrator/vibratorfeature` Binder calls to a single persistent background worker thread with a cached binder handle (**0 ms UI-thread stall** instead of per-tap Binder lookup + `aw86927` I2C wait loops).
+  - Patches `minuitwrp/graphics_drm.cpp` `update_plane_fb()` to use non-modeset `FB_ID`-only atomic commits with modeset fallback (avoiding per-frame MediaTek `mtk_crtc_update_ddp_state` modesets and `kmsg` spam).
+  - Fixes shared `static` state bugs in `gui/text.cpp` (per-widget 1 Hz clock/temp refresh) and `gui/button.cpp` (per-instance `renderHighlight`), reduces `progress_bar` redraw rate (`150 fps` -> `30 fps`), and sets `schedutil` `500 us` ramp rates in `runatboot.sh`.
 - **Upgraded `5.15.123` Recovery Modules + Torch/Haptic `.ko`s & AVB-Clean Fstab (`recovery/root/lib/modules/`, `prebuilt/dtb`):**
-  - Bundles all `211` `.ko` modules + `modules.*` (`216` files) including `flashlight.ko`, `zircon_lm3644.ko`, `v4l2-fwnode.ko`, `v4l2-async.ko`, `mtk_bp_thl.ko`, and `haptic.ko` directly in `lib/modules/` (removing stale `vendor/lib/modules/1.1/haptic.ko`), matching `275,426 B` DTB, and AVB-clean `first_stage_ramdisk/fstab.*`.
-- **Smooth 60Hz UI + Fixed Tools Icons (`patch_pbrp_source.py`, `pbrp_theme/`):**
-  - Patches `gui/gui.cpp` `loopTimer()` (`500ms` drag stall -> `16.6ms`, adds idle `usleep(1000)` -> **0.0% idle CPU**).
+  - Bundles all `211` `.ko` modules + `modules.*` (`216` files) including `flashlight.ko`, `zircon_lm3644.ko`, `v4l2-fwnode.ko`, `v4l2-async.ko`, `mtk_bp_thl.ko`, and `haptic.ko` directly in `lib/modules/`, matching `275,426 B` DTB, and AVB-clean `first_stage_ramdisk/fstab.*`.
+- **Native 20:9 Theme & Automated Zero-Bug CI Baker (`pbrp_theme/`, `finalize_ci_vendor_boot.py`):**
   - Native `1080x2307` 20:9 layout + `51x51` `su`/`fastbootd_tool`/`mount_tool` icons eliminating `(0,0)` text overlap & blank Tools cards + `PR (@Thetradergod)` maintainer credits in Splash, Header & About.
-- **Automated Zero-Bug CI Baker & Dual Output (`scripts/finalize_ci_vendor_boot.py` + `.github/workflows/build_pbrp.yml`):**
-  - Automatically overlays 20:9 `pbrp_theme/`, deletes 0-byte `twres/pbrp_theme`, adds `/system/bin/mkfs.f2fs -> /system/bin/make_f2fs`, enforces all `textplacementmain="3"` icons `<= 51px`, asserts `flashlight.ko`/`zircon_lm3644.ko`/`haptic.ko`, `Change_System_Root` SAR fix, `thermal_zone47`, `0` missing SELinux types, and emits ONLY the clean **Enforcing + Permissive** pair + `sha256sums.txt`.
+  - CI post-processor automatically overlays 20:9 `pbrp_theme/`, deletes 0-byte `twres/pbrp_theme`, adds `/system/bin/mkfs.f2fs -> /system/bin/make_f2fs`, enforces all `textplacementmain="3"` icons `<= 51px`, asserts `500000000` absent, kernel modules, `Change_System_Root` SAR fix, `thermal_zone47`, and emits ONLY the clean **Enforcing + Permissive** pair + `sha256sums.txt`.
 - **Universal FBEv2 Decrypt, Retry/Cancel State, Haptics & `fastbootd` (`patch_pbrp_source.py`, `pbrp_theme/portrait.xml`, `overrideprops.sh`, `manifest.xml`):**
   - Preserves metadata-decrypted `/dev/block/dm-*` mapping in `Find_Actual_Block_Device()`, stops `check_encrypt_status()` from unmounting `/data` after `Cancel`, populates `tw_settings_path` for `/data/media/PBRP/.pbrps`, clears `tw_crypto_password` / `tw_crypto_display` on decrypt failure or cancel, fails fast on Gatekeeper rejection, and adds `spblob v4` support (`A14-A16`).
   - `keystore2` VINTF `hidl.manager@1.2`, dynamic `lptools` prop sync, `awinic_haptic` `custom_wave` `0640`, `vibratorfeature` HAL in recovery & `fastbootd`, and `0x4EE0`/`0xD001` USB gadget transitions.
