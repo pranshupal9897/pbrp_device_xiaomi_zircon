@@ -1,0 +1,72 @@
+<?xml version="1.0"?>
+<recovery>
+	<details>
+		<resolution width="1080" height="2307"/>
+		<author>TeamWin &amp; Reza Adi</author>
+		<title>PitchBlack Recovery Project</title>
+		<description>splash screen</description>
+		<themeversion>6</themeversion>
+	</details>
+
+	<resources>
+		<font name="font_l" filename="pb.ttf" size="91"/>
+		<font name="font_2" filename="pb.ttf" size="50"/>
+		<image name="splashlogo" filename="splashlogo" retainaspect="1"/>
+		<image name="splashteamwin" filename="splashteamwin" retainaspect="1"/>
+	</resources>
+
+	<variables>
+		<variable name="screen_width" value="1080"/>
+		<variable name="screen_height" value="2307"/>
+		<variable name="background_color" value="#191919"/>
+		<variable name="header_color" value="#00000000"/>
+		<variable name="accent_color" value="#00000000"/>
+	</variables>
+
+	<pages>
+		<page name="splash">
+			<background color="#191919"/>
+
+			<fill color="#191919">
+				<placement x="3" y="3" w="1074" h="2301"/>
+			</fill>
+            
+			<image>
+				<image resource="splashteamwin"/>
+				<placement x="540" y="760" placement="4"/>
+			</image>
+
+			<text color="#FFFFFF">
+				<font resource="font_l"/>
+				<placement x="540" y="1430" placement="4"/>
+				<text>PitchBlack Recovery</text>
+			</text>
+			
+			<text color="#FFFFFF">
+				<font resource="font_l"/>
+				<placement x="540" y="1550" placement="4"/>
+				<text>Project</text>
+			</text>
+			
+			<text color="#E0E0E0">
+				<font resource="font_2"/>
+				<placement x="540" y="1760" placement="4"/>
+				<text>Maintainer: PR (@Thetradergod)</text>
+			</text>
+
+			<text color="#9A9A9A">
+				<font resource="font_2"/>
+				<placement x="540" y="1850" placement="4"/>
+				<text>Redmi Note 13 Pro+ 5G (zircon)</text>
+			</text>
+
+			<text color="#555555">
+				<font resource="font_2"/>
+				<placement x="540" y="2120" placement="4"/>
+				<text>Design by @AlexBesida</text>
+			</text>
+			
+		</page>
+	</pages>
+</recovery>
+

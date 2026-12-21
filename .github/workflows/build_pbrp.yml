@@ -80,6 +80,7 @@ jobs:
           rm -rf "$HOME/pbrp/device/xiaomi/zircon/.git" "$HOME/pbrp/device/xiaomi/zircon/.github"
           chmod +x "$HOME/pbrp/device/xiaomi/zircon/vendorsetup.sh" \
             "$HOME/pbrp/device/xiaomi/zircon/recovery/root/system/bin/"*.sh
+          python3 "$HOME/pbrp/device/xiaomi/zircon/scripts/patch_pbrp_source.py" "$HOME/pbrp"
           ls -la "$HOME/pbrp/device/xiaomi/zircon"
 
       - name: Compile PitchBlack vendor_boot.img

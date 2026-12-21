@@ -128,10 +128,12 @@ TARGET_INIT_VENDOR_LIB := libinit_zircon
 TARGET_RECOVERY_DEVICE_MODULES := libinit_zircon
 
 # Recovery UI & Features
-TW_FRAMERATE := 120
+TW_FRAMERATE := 60
 TW_Y_OFFSET := 106
 TW_H_OFFSET := -106
-TW_THEME := portrait_hdpi
+# Native 20:9 (1080x2307) custom PBRP theme for exact 1:1 scaling on 1220x2712
+TW_CUSTOM_THEME := device/xiaomi/zircon/pbrp_theme
+# Keep TW_THEME unset when TW_CUSTOM_THEME is set (bootable/recovery/gui/Android.mk)
 TW_BRIGHTNESS_PATH := "/sys/class/leds/lcd-backlight/brightness"
 TW_DEFAULT_BRIGHTNESS := 8000
 TW_MAX_BRIGHTNESS := 16383
@@ -156,8 +158,7 @@ PB_OFFICIAL := false
 PB_DISABLE_DEFAULT_DM_VERITY := true
 PB_DISABLE_DEFAULT_TREBLE_COMP := true
 PB_TORCH_PATH := "/sys/class/leds/zircon_torch0"
-PB_TORCH_MAX_BRIGHTNESS := 255
-PB_TORCH_BRIGHTNESS_MAX := 255
+# Keep PB_TORCH_MAX_BRIGHTNESS unset so pb_torch_brightness_slider & dynamic max_brightness clamping work cleanly
 
 # Fastbootd & Debug
 TW_INCLUDE_FASTBOOTD := true
